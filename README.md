@@ -88,7 +88,13 @@ Earlier versions kept the list on a `todo` branch of each repository. The skill 
 /plugin install todo@todo-skill
 ```
 
-The skill is then `/todo:todo`, and plain `/todo` works too unless another command already has that name. You receive a new release when the `version` in `.claude-plugin/plugin.json` changes; releases are tagged and listed in the [changelog](CHANGELOG.md).
+Or in one step, from a terminal:
+
+```bash
+claude plugin install todo --marketplace alexisjamet/todo-skill
+```
+
+Run `/reload-plugins` (or restart Claude Code) if the skill does not show up straight away. The skill is then `/todo:todo`, and plain `/todo` works too unless another command already has that name. You receive a new release when the `version` in `.claude-plugin/plugin.json` changes; releases are tagged and listed in the [changelog](CHANGELOG.md).
 
 **As a plain skill**, for all your projects:
 
