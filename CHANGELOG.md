@@ -2,12 +2,6 @@
 
 Releases are tagged `vX.Y.Z`, and the same number is the `version` in `.claude-plugin/plugin.json`: plugin users receive a release when it changes. A workflow tags and publishes the GitHub release once the new version reaches `main`. Versions follow [semantic versioning](https://semver.org): a major version changes where the queue lives or how it is written, a minor one adds behaviour, a patch fixes.
 
-## 2.1.1 — 2026-12-14
-
-### Changed
-
-- The README shows the one-step install, `claude plugin install todo --marketplace alexisjamet/todo-skill`, and says to run `/reload-plugins` when the skill does not show up straight away.
-
 ## Unreleased
 
 ### Changed
@@ -20,6 +14,12 @@ Releases are tagged `vX.Y.Z`, and the same number is the `version` in `.claude-p
 
 - Open questions come back: every confirmation and report ends with the `[?]` tasks still waiting for the user, as the `#decide` rule of the same format does at every session start.
 - `todo.sh questions` prints the blocked lines, and nothing when there are none. `todo.sh drop <id> [reason]`.
+
+## 2.1.1 — 2026-12-14
+
+### Changed
+
+- The README shows the one-step install, `claude plugin install todo --marketplace alexisjamet/todo-skill`, and says to run `/reload-plugins` when the skill does not show up straight away.
 
 ## 2.1.0 — 2026-11-12
 
