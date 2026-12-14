@@ -35,7 +35,7 @@ todo -C wt add "Search: stale results" >/dev/null
 fix=$(id_of a "Fix the 404"); redo=$(id_of a "Redo")
 
 check "add: four lines, each with an id and a timestamp" \
-  '[ "$(list a | grep -c "^- \[ \] \`[a-z][2-9][a-z]\` .* (added 20[0-9-]*T[0-9:]*Z)")" = 4 ]'
+  '[ "$(list a | grep -c "^- \[ \] \`[a-z][2-9][a-z][2-9]\` .* (added 20[0-9-]*T[0-9:]*Z)")" = 4 ]'
 check "add --opts: options after the timestamp" 'list a | grep -q "(added [^)]*) {sub-agent, model: sonnet}$"'
 check "add --for: under its heading" 'list a | sed -n "/^## For api/,\$p" | grep -q "Rate-limit"'
 check "nothing shows in the working tree, no lock or temp file is left" \
@@ -70,8 +70,12 @@ check "done without a PR" 'list a | grep -q "(done [^,]*, no PR: answered \[in c
 
 todo -C a first "stale results" >/dev/null
 check "first: top of the list" 'list a | grep "^- " | head -1 | grep -q "stale results"'
-todo -C a drop "stale results" >/dev/null
-check "drop: the line and its sub-bullets" '! list a | grep -q -e "stale results" -e "Answer: keep Pro"'
+check "questions: nothing when nothing is blocked" '[ -z "$(todo -C a questions)" ]'
+todo -C a ask "stale results" "which query?" >/dev/null
+check "questions: the blocked lines" 'todo -C a questions | grep -q "^- \[?\] .*stale results .* — question: which query?$"'
+todo -C a drop "stale results" "fixed upstream (v2)" >/dev/null
+check "drop: ticked with its reason, the line and its notes stay" \
+  'list a | grep -q "^- \[x\] .*stale results (added [^)]*) (done 20[0-9-]*T[0-9:]*Z, dropped: fixed upstream \[v2\])$" && list a | grep -q "Answer: keep Pro"'
 todo -C a drop nope >/dev/null 2>&1
 check "unknown line: exit 4" '[ $? -eq 4 ]'
 
@@ -83,7 +87,8 @@ list a >l.md; base=$(todo -C a read 2>&1 >/dev/null | sed -n 's/^base: //p')
 printf -- '- [ ] written by hand\n- [x] old (added 2020-01-01) (done 2020-01-02, PR #1)\n  - its note\n' >>l.md
 todo -C a write --base "$base" l.md >/dev/null
 check "write: hand-written lines get an id" 'list a | grep -q "^- \[ \] \`[a-z0-9]*\` written by hand$"'
-check "done lines older than a week are deleted" '! list a | grep -q -e "old (added" -e "its note"'
+check "done lines stay, however old" 'list a | grep -q "old (added" && list a | grep -q "its note"'
+check "new ids: a letter, a digit, a letter, a digit" '[ -z "$(list a | grep "^- \[ \] " | grep -v "^- \[.\] \`[a-z][0-9][a-z][0-9]\` ")" ]'
 
 for i in 1 2 3 4 5; do todo -C a add "par A$i" >/dev/null 2>&1 & todo -C wt add "par B$i" >/dev/null 2>&1 & done; wait
 check "ten concurrent writers: no line lost" '[ "$(list a | grep -c " par [AB][1-5] ")" = 10 ]'

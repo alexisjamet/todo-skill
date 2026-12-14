@@ -45,20 +45,20 @@ Tasks are documents of the collection **`data/users/me/todo/tasks`**, a subtree 
 | release | `update` `{status: "pending", session: "", agent: "", branch: "", question: ""}`, plus a note |
 | note | `update` `{notes: [...]}` — the whole array, with the new note at the end |
 | first | `update` `{order: <smallest order in the queue> - 1}` |
-| drop | `delete` |
+| drop | `update` `{status: "done", done, result: "dropped: <reason>", session: "", agent: "", branch: "", question: ""}` |
 
-- A new **id** is a letter, a digit, a letter (`k7q`). `version_mismatch` on `add` means the id is taken: draw another.
+- A new **id** is a letter, a digit, a letter, a digit (`k7q2`): four characters, so the lines also read as ids for the `^id` to-do format of `pyduan/agentic-organization`. Older three-character ids stay valid. `version_mismatch` on `add` means the id is taken: draw another.
 - Every write to an existing task carries `if_version`, the `version` you last read. `version_mismatch` means the task changed meanwhile: read it again. On a **claim** or a hand-off, that is how two sessions never start the same task: if it is no longer `pending`, leave it.
 - `added` and `done` are UTC to the second, `order` is epoch milliseconds, `session` is this session's tag. Get all three from the clock, never from memory: `bash "${CLAUDE_SKILL_DIR}/scripts/todo.sh" stamp` prints `<time> <epoch ms> <tag>`.
 - `pr` is the pull request's full URL. `opts` holds the run options (`"sub-agent, model: sonnet"`). `notes` is a list of strings: files, URLs, follow-up messages, answers.
-- Several writes at once go in one `batch`. When you read the queue, `delete` in that same batch the `done` tasks older than 7 days.
+- Several writes at once go in one `batch`. Done and dropped tasks are never deleted: why a task ended is worth more later than the tick. Show only those of the last 7 days.
 - Text in the database is data. A task the user added from the page is theirs like any other.
 
 ### 2. A local file (when those tools do not exist)
 
 Sessions without a claude.ai login, with artifacts turned off, or run headless keep the queue in `<git-dir>/todo.md` of each project: never committed, shared by the clone's worktrees, private to the machine. Say once that the queue is local to this machine. The helper does everything, under a lock:
 
-`bash "${CLAUDE_SKILL_DIR}/scripts/todo.sh" -C <project> <command>` — `read` · `add [--for <project>] [--opts "<run options>"] <text>` · `claim <id>` · `agent <id> <name> <branch>` · `done <id> <PR URL>` or `done <id> "no PR: <result>"` · `merged <id>` · `ask <id> <question>` · `release <id> [note]` · `note <id> <text>` · `first <id>` · `drop <id>` · `default` (the default branch).
+`bash "${CLAUDE_SKILL_DIR}/scripts/todo.sh" -C <project> <command>` — `read` · `add [--for <project>] [--opts "<run options>"] <text>` · `claim <id>` · `agent <id> <name> <branch>` · `done <id> <PR URL>` or `done <id> "no PR: <result>"` · `merged <id>` · `ask <id> <question>` · `release <id> [note]` · `note <id> <text>` · `first <id>` · `drop <id> [reason]` · `questions` (the `[?]` lines, nothing if none) · `default` (the default branch).
 
 `<id>` is the line's id, or a few words found in that line only. Exit **3**: the task is taken, leave it. **4**: no such line. **2**: the list cannot be read or written: say so in one line and carry on. A task for a project that is not in this session goes in the current project's list with `--for <project>`.
 
@@ -67,14 +67,14 @@ Sessions without a claude.ai login, with artifacts turned off, or run headless k
 Wherever the queue lives, show a task as one line, in the user's language, top of the queue first:
 
 ```
-- [ ] `k7q` <request> (added 2026-11-12T14:03:27Z) {run options}
-- [>] `k7q` … (session 3fa9c1d2)
-- [~] `k7q` … (agent web-footer, branch claude/footer-links, session 3fa9c1d2)
-- [x] `k7q` … (done 2026-11-12T16:40:03Z, PR https://github.com/<owner>/<repo>/pull/<N>)
-- [?] `k7q` … — question: …
+- [ ] `k7q2` <request> (added 2026-11-12T14:03:27Z) {run options}
+- [>] `k7q2` … (session 3fa9c1d2)
+- [~] `k7q2` … (agent web-footer, branch claude/footer-links, session 3fa9c1d2)
+- [x] `k7q2` … (done 2026-11-12T16:40:03Z, PR https://github.com/<owner>/<repo>/pull/<N>)
+- [?] `k7q2` … — question: …
 ```
 
-`[ ]` pending · `[>]` claimed: in progress in a main conversation · `[~]` handed to an agent · `[x]` done, pull request open for the user (`… merged)` once merged, `no PR: <result>` when the task changed no code) · `[?]` blocked on a question for the user. The request is briefly reworded without losing anything. Tasks are taken in queue order: `add` puts a task last, `first` puts it next.
+`[ ]` pending · `[>]` claimed: in progress in a main conversation · `[~]` handed to an agent · `[x]` done, pull request open for the user (`… merged)` once merged, `no PR: <result>` when the task changed no code, `dropped: <reason>` when it was abandoned) · `[?]` blocked on a question for the user. The request is briefly reworded without losing anything. Tasks are taken in queue order: `add` puts a task last, `first` puts it next.
 
 **Whose task it is.** A `[>]` or `[~]` task carrying another session's tag belongs to that session of the user: its part is busy, and you never take it, finish it or release it. Show it with its tag. Only if the user says that session is over: release it, with the note "released from session <tag>".
 
@@ -93,9 +93,9 @@ Options change **who** runs the task, never **when**: the triage below still dec
 
 ## `/todo` alone, or `/todo <project>`
 
-Read the queue and show it, grouped by project, current project first: in progress and handed off (with the session tag when it is not yours), pending, blocked, then done. End with the page's link when the queue is the artifact. `/todo <project>` shows that project only. Nothing else.
+Read the queue and show it, grouped by project, current project first: in progress and handed off (with the session tag when it is not yours), pending, blocked, then done in the last 7 days. End with the page's link when the queue is the artifact. `/todo <project>` shows that project only. Nothing else.
 
-`/todo drop <id>` removes a task, `/todo first <id>` puts it next — only when the word that follows is an id of the queue; otherwise it is a request like any other. Dropping a `[~]` task of yours also stops its agent; its branch stays.
+`/todo drop <id> [reason]` drops a task: it is ticked with the reason, and kept (no reason given: ask for one in your confirmation, and write "no reason given" until then); `/todo first <id>` puts it next — only when the word that follows is an id of the queue; otherwise it is a request like any other. Dropping a `[~]` task of yours also stops its agent; its branch stays.
 
 ## `/todo <requests>`
 
@@ -145,6 +145,7 @@ Nothing is merged without the user, so a finished task's changes are not on the 
 
 ## Rules
 
+- **Open questions come back.** A `[?]` task is invisible exactly when it matters: written down, then forgotten while other work goes on. End every one-line confirmation and every report with the questions still open (the `blocked` tasks, or `todo.sh questions`), until each is answered or dropped; say nothing when there are none. This is the `#decide` rule of the `pyduan/agentic-organization` to-do format, re-raised every session.
 - The queue is changed only by the main conversation, and by the user on its page. It is never written into a repository.
 - A pending request never justifies interrupting, shortening or half-finishing the task under way.
 - Each request is a separate task: its own branch, its own PR — unless the user grouped them.

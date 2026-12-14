@@ -2,6 +2,19 @@
 
 Releases are tagged `vX.Y.Z`, and the same number is the `version` in `.claude-plugin/plugin.json`: plugin users receive a release when it changes. Versions follow [semantic versioning](https://semver.org): a major version changes where the queue lives or how it is written, a minor one adds behaviour, a patch fixes.
 
+## Unreleased
+
+### Changed
+
+- Ids have four characters, a letter, a digit, a letter, a digit (`k7q2`), so a line also reads as an id for the `^id` to-do format of `pyduan/agentic-organization`, whose parser wants four to eight. Three-character ids already in a queue stay valid.
+- `drop` no longer deletes: the task is ticked with `dropped: <reason>` and kept. Done tasks are no longer deleted after 7 days; `/todo` and the page show the last week's. Why a task ended is worth more later than the tick.
+- The page's "Remove" button becomes "Drop", and does the same.
+
+### Added
+
+- Open questions come back: every confirmation and report ends with the `[?]` tasks still waiting for the user, as the `#decide` rule of the same format does at every session start.
+- `todo.sh questions` prints the blocked lines, and nothing when there are none. `todo.sh drop <id> [reason]`.
+
 ## 2.1.0 — 2026-11-12
 
 ### Added

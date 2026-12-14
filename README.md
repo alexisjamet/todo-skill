@@ -28,14 +28,14 @@ Look at the queue:
 /todo api
 ```
 
-Every task gets a short **id** (like `k7q`), shown in the list. Use it to manage a task:
+Every task gets a short **id** (like `k7q2`), shown in the list. Use it to manage a task:
 
 ```
-/todo first k7q
-/todo drop k7q
+/todo first k7q2
+/todo drop k7q2 fixed by the vendor
 ```
 
-`first` puts task `k7q` next in line; `drop` removes it.
+`first` puts task `k7q2` next in line; `drop` abandons it, and keeps it ticked with the reason so you can tell later why it ended.
 
 Claude answers in one line (`Noted: 1 in api, 1 in web (agent web-footer).`) and goes back to its current task. When that task is done, it picks the next pending item by itself. Every task ends in an open pull request: **nothing is merged or deployed unless you explicitly ask.**
 
@@ -54,7 +54,7 @@ Claude answers in one line (`Noted: 1 in api, 1 in web (agent web-footer).`) and
 Claude shows each task as one line, with its id, the time it was added (UTC, to the second) and, once done, the URL of its pull request:
 
 ```
-- [x] `k7q` Login: the "Forgot password" link opened a blank page (added 2026-11-11T08:20:11Z) (done 2026-11-11T15:47:26Z, PR https://github.com/acme/web/pull/42)
+- [x] `k7q2` Login: the "Forgot password" link opened a blank page (added 2026-11-11T08:20:11Z) (done 2026-11-11T15:47:26Z, PR https://github.com/acme/web/pull/42)
 ```
 
 | Mark | Meaning |
@@ -63,7 +63,7 @@ Claude shows each task as one line, with its id, the time it was added (UTC, to 
 | `[>]` | in progress in a main conversation |
 | `[~]` | handed to a parallel agent |
 | `[?]` | blocked on a question for you |
-| `[x]` | done, PR open for you, with its URL on the line (kept 7 days) |
+| `[x]` | done, PR open for you, with its URL on the line; or dropped, with the reason (kept; the last 7 days are shown) |
 
 See [`examples/todo.md`](examples/todo.md) for a queue in practice and [`skills/todo/SKILL.md`](skills/todo/SKILL.md) for the full behaviour.
 

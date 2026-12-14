@@ -156,7 +156,7 @@ footer code { font-family: var(--mono); }
     var L = "abcdefghjkmnpqrstuvwxyz", D = "23456789", id, taken;
     var pick = function (s) { return s[Math.floor(Math.random() * s.length)]; };
     do {
-      id = pick(L) + pick(D) + pick(L);
+      id = pick(L) + pick(D) + pick(L) + pick(D);
       taken = state.tasks.some(function (t) { return t.id === id; });
     } while (taken);
     return id;
@@ -188,7 +188,9 @@ footer code { font-family: var(--mono); }
     notes.push("Released from the page (was with session " + (t.session || "?") + ")");
     return write(ref(t.id).update({ status: "pending", session: "", agent: "", branch: "", notes: notes }));
   }
-  function drop(t) { return write(ref(t.id).delete()); }
+  function drop(t) {
+    return write(ref(t.id).update({ status: "done", done: stamp(new Date()), result: "dropped from the page", session: "", agent: "", branch: "", question: "" }));
+  }
 
   function taskRow(t) {
     var status = MARK[t.status] ? t.status : "pending";
@@ -217,11 +219,12 @@ footer code { font-family: var(--mono); }
     var actions = [];
     if (status === "pending") actions.push(el("button", { class: "small", type: "button", text: "Do next", on: { click: function () { moveFirst(t); } } }));
     if (status === "claimed" || status === "agent") actions.push(el("button", { class: "small", type: "button", text: "Free this task", title: "Use it when that session is over", on: { click: function () { release(t); } } }));
-    if (state.confirmDrop === t.id) {
-      actions.push(el("button", { class: "small danger", type: "button", text: "Remove for good", on: { click: function () { state.confirmDrop = ""; drop(t); } } }));
+    if (status === "done") { /* ended: nothing to drop */ }
+    else if (state.confirmDrop === t.id) {
+      actions.push(el("button", { class: "small danger", type: "button", text: "Drop it", on: { click: function () { state.confirmDrop = ""; drop(t); } } }));
       actions.push(el("button", { class: "small", type: "button", text: "Keep", on: { click: function () { state.confirmDrop = ""; render(); } } }));
     } else {
-      actions.push(el("button", { class: "small", type: "button", text: "Remove", on: { click: function () { state.confirmDrop = t.id; render(); } } }));
+      actions.push(el("button", { class: "small", type: "button", text: "Drop", on: { click: function () { state.confirmDrop = t.id; render(); } } }));
     }
     body.push(el("div", { class: "actions" }, actions));
     return el("li", { "data-status": status }, [el("span", { class: "mark", "aria-label": status, text: MARK[status] }), el("div", { class: "body" }, body)]);
@@ -275,7 +278,9 @@ footer code { font-family: var(--mono); }
         return (a.order || 0) - (b.order || 0);
       });
       var open = mine.filter(function (t) { return t.status !== "done"; });
-      var done = mine.filter(function (t) { return t.status === "done"; });
+      // Done and dropped tasks are kept, with why they ended; the page shows the last week's.
+      var week = Date.now() - 7 * 86400000;
+      var done = mine.filter(function (t) { return t.status === "done" && !(Date.parse(t.done) < week); });
       var kids = [el("h2", { text: p })];
       if (open.length) kids.push(el("ul", { class: "tasks" }, open.map(taskRow)));
       if (done.length) kids.push(el("details", { class: "done" }, [el("summary", { text: done.length + " done" }), el("ul", { class: "tasks" }, done.map(taskRow))]));

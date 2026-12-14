@@ -20,7 +20,8 @@
 #   release <id> [note]          back to [ ]; the note becomes a sub-bullet
 #   note <id> <text>             add a sub-bullet
 #   first <id>                   move to the top of its section
-#   drop <id>                    remove the line and its sub-bullets
+#   drop <id> [reason]           tick it as dropped, with the reason; the line stays
+#   questions                    print the lines blocked on a question (nothing if none)
 #   write --base <base> <file>   replace the whole list (see read)
 #   default                      print the default branch
 #   path                         print where the list is kept
@@ -54,7 +55,6 @@ die() { local code=$1; shift; echo "todo.sh: $*" >&2; exit "$code"; }
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-64}"; }
 g() { git -C "$repo" "$@"; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-cutoff() { date -u -d '7 days ago' +%Y-%m-%d 2>/dev/null || date -u -v-7d +%Y-%m-%d; }
 one_line() { printf '%s' "$*" | tr '\n\r\t' '   '; }
 base_of() { if [ -f "$LIST" ]; then cksum <"$LIST" | tr -s ' \t' '-' ; else echo none; fi; }
 
@@ -120,7 +120,7 @@ function idOf(l) {
 }
 function newId(   k) {
   do {
-    k = substr(LET, int(rand() * length(LET)) + 1, 1) substr(DIG, int(rand() * length(DIG)) + 1, 1) substr(LET, int(rand() * length(LET)) + 1, 1)
+    k = substr(LET, int(rand() * length(LET)) + 1, 1) substr(DIG, int(rand() * length(DIG)) + 1, 1) substr(LET, int(rand() * length(LET)) + 1, 1) substr(DIG, int(rand() * length(DIG)) + 1, 1)
   } while (k in used)
   used[k] = 1
   return k
@@ -147,11 +147,6 @@ function blockEnd(i,   j) {
   j = i
   while (j + 1 <= n && !del[j + 1] && line[j + 1] ~ /^[ \t]+[^ \t]/) j++
   return j
-}
-function dropBlock(i,   j, e) { e = blockEnd(i); for (j = i; j <= e; j++) del[j] = 1 }
-function doneDate(l) {
-  if (match(l, /\(done [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/)) return substr(l, RSTART + 6, 10)
-  return ""
 }
 function find(key,   i, hit, c) {
   for (i = 1; i <= n; i++) if (!del[i] && isTask(line[i]) && idOf(line[i]) == key) return i
@@ -181,19 +176,18 @@ BEGIN {
   OP = ENVIRON["TODO_OP"]; KEY = ENVIRON["TODO_ID"]; TEXT = ENVIRON["TODO_TEXT"]
   OPTS = ENVIRON["TODO_OPTS"]; FOR = ENVIRON["TODO_FOR"]; SESSION = ENVIRON["TODO_SESSION_TAG"]
   NAME = ENVIRON["TODO_AGENT"]; BRANCH = ENVIRON["TODO_BRANCH"]
-  NOW = ENVIRON["TODO_NOW"]; CUTOFF = ENVIRON["TODO_CUTOFF"]; REPORT = ENVIRON["TODO_REPORT"]
+  NOW = ENVIRON["TODO_NOW"]; REPORT = ENVIRON["TODO_REPORT"]
   LET = "abcdefghjkmnpqrstuvwxyz"; DIG = "23456789"
   srand(ENVIRON["TODO_SEED"] + 0)
   rc = 0; report = ""
 }
 { sub(/\r$/, ""); line[++n] = $0 }
 END {
-  # Every task has an id; done lines older than a week go.
+  # Every task has an id. Done and dropped lines stay: why a task ended is
+  # worth more later than the tick.
   for (i = 1; i <= n; i++) { k = idOf(line[i]); if (k != "") used[k] = 1 }
   for (i = 1; i <= n; i++)
     if (isTask(line[i]) && idOf(line[i]) == "") line[i] = substr(line[i], 1, 6) "`" newId() "` " substr(line[i], 7)
-  for (i = 1; i <= n; i++)
-    if (!del[i] && isTask(line[i]) && markOf(line[i]) == "x" && doneDate(line[i]) != "" && doneDate(line[i]) < CUTOFF) dropBlock(i)
 
   if (OP == "add") {
     new = "- [ ] `" newId() "` " TEXT " (added " NOW ")" (OPTS != "" ? " {" OPTS "}" : "")
@@ -234,7 +228,10 @@ END {
       else if (OP == "ask") setLine(i, "?", " \342\200\224 question: " TEXT)
       else if (OP == "release") { setLine(i, " ", ""); if (TEXT != "") addNote(i, TEXT) }
       else if (OP == "note") { addNote(i, TEXT); report = line[i] }
-      else if (OP == "drop") { report = line[i]; dropBlock(i) }
+      else if (OP == "drop") {
+        gsub(/\(/, "[", TEXT); gsub(/\)/, "]", TEXT)
+        setLine(i, "x", " (done " NOW ", dropped: " (TEXT != "" ? TEXT : "no reason given") ")")
+      }
       else if (OP == "first") {
         report = line[i]
         s = sectionStart(i); f = 0
@@ -263,8 +260,8 @@ END {
 change() {
   local rc=0
   locate; lock
-  export TODO_NOW TODO_CUTOFF TODO_SEED TODO_SESSION_TAG TODO_REPORT="$tmp/report"
-  TODO_NOW=$(now); TODO_CUTOFF=$(cutoff); TODO_SESSION_TAG=$(session_tag); TODO_SEED=$((RANDOM * 32768 + RANDOM))
+  export TODO_NOW TODO_SEED TODO_SESSION_TAG TODO_REPORT="$tmp/report"
+  TODO_NOW=$(now); TODO_SESSION_TAG=$(session_tag); TODO_SEED=$((RANDOM * 32768 + RANDOM))
   : >"$tmp/report"
   load_list | transform >"$tmp/new" || rc=$?
   [ "$rc" -eq 0 ] || exit "$rc"
@@ -286,6 +283,9 @@ case "$cmd" in
     ;;
   path)
     locate; echo "$LIST"
+    ;;
+  questions)
+    locate; load_list | grep '^- \[?\] ' || true
     ;;
   add)
     TODO_FOR=""; TODO_OPTS=""
@@ -318,13 +318,13 @@ case "$cmd" in
     shift; TODO_TEXT=$(one_line "$*")
     change
     ;;
-  release)
+  release|drop)
     need $# 1
-    export TODO_OP=release TODO_ID=$1 TODO_TEXT
+    export TODO_OP=$cmd TODO_ID=$1 TODO_TEXT
     shift; TODO_TEXT=$(one_line "$*")
     change
     ;;
-  merged|first|drop)
+  merged|first)
     need $# 1
     export TODO_OP=$cmd TODO_ID=$1
     change
@@ -334,8 +334,8 @@ case "$cmd" in
     [ -f "$3" ] || die 64 "no such file: $3"
     locate; lock
     [ "$(base_of)" = "$2" ] || die 5 "the list changed since it was read: read it again"
-    export TODO_OP=none TODO_NOW TODO_CUTOFF TODO_SEED=$((RANDOM * 32768 + RANDOM)) TODO_SESSION_TAG="" TODO_REPORT=""
-    TODO_NOW=$(now); TODO_CUTOFF=$(cutoff)
+    export TODO_OP=none TODO_NOW TODO_SEED=$((RANDOM * 32768 + RANDOM)) TODO_SESSION_TAG="" TODO_REPORT=""
+    TODO_NOW=$(now)
     transform <"$3" >"$tmp/new"
     mv "$tmp/new" "$LIST"
     echo "written"
