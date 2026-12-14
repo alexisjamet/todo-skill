@@ -1,0 +1,58 @@
+# Tags and publishes a GitHub release for every version in CHANGELOG.md that
+# has none yet, at the commit that set that version in plugin.json. The
+# version in plugin.json is marked as the latest release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .claude-plugin/plugin.json
+      - CHANGELOG.md
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish missing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest=.claude-plugin/plugin.json
+          current=$(jq -r .version "$manifest")
+          released=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+
+          grep -q "^## $current " CHANGELOG.md \
+            || echo "::warning::CHANGELOG.md has no entry for $current, the version in $manifest"
+
+          for v in $(grep -oP '^## \K[0-9]+\.[0-9]+\.[0-9]+(?= )' CHANGELOG.md | sort -V); do
+            tag="v$v"
+            if grep -qx "$tag" <<<"$released"; then continue; fi
+
+            sha=$(git log --reverse --format=%H -S"\"version\": \"$v\"" -- "$manifest" | sed -n 1p)
+            if [ -z "$sha" ]; then
+              echo "::warning::No commit sets version $v in $manifest; $tag skipped"
+              continue
+            fi
+
+            notes=$(awk -v h="## $v " 'index($0, h) == 1 {f = 1; next} /^## / {f = 0} f' CHANGELOG.md)
+            latest=false
+            [ "$v" = "$current" ] && latest=true
+
+            echo "Releasing $tag at $sha (latest: $latest)"
+            gh release create "$tag" --target "$sha" --title "$v" --notes "$notes" --latest="$latest"
+          done
